@@ -75,12 +75,14 @@ bool Leg::goToBodyPosition(const Eigen::Vector3d& p_body, int stiffness_q1, int 
     return goToPosition(p_local.x(), p_local.y(), p_local.z(), stiffness_q1, stiffness_q2, stiffness_q3, knee_up, direct);
 }
 
-void Leg::moveJoint(int joint, float pos_deg, int stiffness)
+void Leg::moveJoint(int joint, float pos_deg, int stiffness, bool direct)
 {
     if (joint < 1 || joint > 3) return;
     MotorController& m = motor_[joint - 1];
+    const float pos_rad = pos_deg * static_cast<float>(M_PI / 180.0);
 
-    m.setTarget(pos_deg * static_cast<float>(M_PI / 180.0), stiffness);
+    if (direct) m.setTargetDirect(pos_rad, stiffness);  // sin trapecio: la consigna la genera quien llama
+    else        m.setTarget(pos_rad, stiffness);
     last_command_was_ik_.store(false, std::memory_order_relaxed);
 }
 

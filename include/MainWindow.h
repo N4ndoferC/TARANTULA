@@ -57,6 +57,7 @@ private slots:
     // Slots para control IK de pata individual
     void sendCurrentIndividualLegTarget();
     void resetIndividualLegSliders();
+    void resetBodySliders();
     void onComPortChanged(int index);
 
 private:

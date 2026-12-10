@@ -25,7 +25,7 @@ bool SimpleSerial::connect() {
     //configuramos Device Control Block (DCB)
     DCB dcbSerialParams = { 0 };
     dcbSerialParams.DCBlength = sizeof(dcbSerialParams);
-    if (!GetCommState(hSerial, &dcbSerialParams)) { close(); return false; }
+    if (!GetCommState(hSerial, &dcbSerialParams)) { CloseHandle(hSerial); hSerial = INVALID_HANDLE_VALUE; return false; }
 
     dcbSerialParams.BaudRate = baudrate; 
     dcbSerialParams.ByteSize = 8; // paquetes de 8 bits
@@ -40,7 +40,7 @@ bool SimpleSerial::connect() {
     dcbSerialParams.fOutX = FALSE;
     dcbSerialParams.fInX = FALSE;
 
-    if (!SetCommState(hSerial, &dcbSerialParams)) { close(); return false; }
+    if (!SetCommState(hSerial, &dcbSerialParams)) { CloseHandle(hSerial); hSerial = INVALID_HANDLE_VALUE; return false; }
 
     //COMMTIMEOUTS es una estructura de Windows que define el tiempo que se queda congelado el programa esperando a que llegue un dato
     // COMMTIMEOUTS ajustado para modo Overlapped

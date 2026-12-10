@@ -442,7 +442,7 @@ QJsonObject WebServer::handleCommand(const QJsonObject& m)
     }
     if (cmd == "disableAll") { robot_->disableAllLegs(); return ok(); }
     if (cmd == "standUp")    { robot_->standUp();        return ok(); }
-    if (cmd == "sitDown")    { robot_->sitDown();        return ok(); }
+    if (cmd == "sitDown")    { resetBodyState(); robot_->sitDown();        return ok(); }
 
     if (cmd == "gaitType") {
         const int t = m.value("type").toInt();
@@ -607,11 +607,16 @@ void WebServer::updateGaitFromKeys()
 
 void WebServer::resetPose()
 {
+    resetBodyState();
+    robot_->standUp();
+}
+
+void WebServer::resetBodyState()
+{
     std::fill(body_, body_ + 6, 0);
     legIkNominal_ = true;
     // Las pestañas ponen a cero los sliders del cuerpo y en nominal los de la pata
     broadcastJson(QJsonObject{ {"type", "poseReset"}, {"body", bodyPoseJson()} });
-    robot_->standUp();
 }
 
 bool WebServer::isRobotInRestPose() const

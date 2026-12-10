@@ -58,13 +58,19 @@ void MotorController::update_from_mit_frame() {
     float phys_torque = motorData.motorMIT.torque;
 
     float abs_log_pos = phys_to_logic(phys_pos);
+    last_abs_pos.store(abs_log_pos, std::memory_order_relaxed);
     last_known_pos.store(abs_log_pos - pos_offset.load(std::memory_order_relaxed),
                          std::memory_order_relaxed);
     last_known_vel.store(convert_dir(phys_vel), std::memory_order_relaxed);
     last_known_torque.store(convert_dir(phys_torque), std::memory_order_relaxed);
+    mit_rx_count.fetch_add(1);   // quien vea el contador nuevo ve ya la posición nueva
 }
 
 void MotorController::update_from_encoder_frame() {
+    if (motorData.encoderEstimates.encoderPosEstimate == 0.0f &&
+        motorData.encoderEstimates.encoderVelEstimate == 0.0f) {
+        return;
+    }
     float output_revs = motorData.encoderEstimates.encoderPosEstimate / (float)GEAR_RATIO;
     float phys_rads   = output_revs * 2.0f * (float)M_PI;
     float abs_log_pos = phys_to_logic(phys_rads);
@@ -155,9 +161,13 @@ MW_MIT_CTRL MotorController::build_static_mit() {
 void MotorController::enableSafely(int stiffness)
 {
     // Permitir intentar encender aunque esté marcado como offline
-    // Esto es crucial porque si tiene un error de hardware, motor_online será false,
+    // Porque si tiene un error de hardware, motor_online será false,
     // y necesitamos enviar MWClearErrors para recuperarlo.
     
+
+    active.store(false);
+    zeroing.store(true);
+
     int max_retries = 3;
     bool success = false;
 
@@ -173,6 +183,7 @@ void MotorController::enableSafely(int stiffness)
         //Comprobar estado
         if (!motor_online.load(std::memory_order_relaxed)) {
             std::cout << "[MotorController] Error: Motor " << (int)node_id << " se ha desconectado.\n";
+            zeroing.store(false);
             return;
         }
 
@@ -193,11 +204,27 @@ void MotorController::enableSafely(int stiffness)
 
     if (!success) {
         std::cout << "[MotorController] Fallo critico: No se pudo encender el motor " << (int)node_id << " tras " << max_retries << " intentos.\n";
+        zeroing.store(false);
         active.store(false);
         return;
     }
 
-    // Si llegamos aqui, el motor se encendio con exito
+    // Cero: posición de respuestas MIT recibidas DESPUÉS de confirmar el lazo cerrado.
+    // Se esperan dos respuestas nuevas por margen; a 50 Hz tardan unos 40 ms.
+    const uint32_t n0 = mit_rx_count.load();
+    bool fresh = false;
+    for (int i = 0; i < 30; ++i) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        if (mit_rx_count.load() >= n0 + 2) { fresh = true; break; }
+    }
+    if (!fresh) {
+        std::cout << "[MotorController] Error: Motor " << (int)node_id
+                  << " no responde a MIT tras el lazo cerrado. No se habilita.\n";
+        disableSafely();                                       // vuelve a IDLE
+        return;
+    }
+
+    // Si llega aqui, el motor se encendio con exito
     target_kp.store(0.0f);
     target_kd.store(0.0f);
     active.store(true);
@@ -208,12 +235,18 @@ void MotorController::enableSafely(int stiffness)
     current_traj_vel.store(0.0f);                              // reset velocidad
     last_tick_time_ms.store(0, std::memory_order_relaxed);     // reset dt
     filtered_pos.store(pos_offset.load(std::memory_order_relaxed), std::memory_order_relaxed); // Inicializar con el offset real para evitar un salto brusco
+    target_kp.store(0.0f);
+    target_kd.store(ZEROING_KD);
+
+    active.store(true);
+    zeroing.store(false);
 
     applyStiffness(stiffness);
 }
 
 void MotorController::disableSafely()
 {
+    zeroing.store(false);
     active.store(false);
     is_trap_traj.store(false);
     
@@ -301,10 +334,21 @@ void MotorController::tick(int64_t now_ms, uint64_t cycle_count)
             MWGetEncoderEstimates(0, node_id);
             sent = true;
         }
+    } else if (zeroing.load(std::memory_order_relaxed)) {
+        // Encendido en curso (enableSafely): sin rigidez, solo amortiguación.
+        // Con kp = 0 la posición enviada no influye; se manda 0.
+        MW_MIT_CTRL mit;
+        mit.pos    = 0.0;
+        mit.vel    = 0.0;
+        mit.kp     = 0.0;
+        mit.kd     = ZEROING_KD;
+        mit.torque = 0.0;
+        MWMitControl(0, node_id, &mit);
+        sent = true;
     } else if (active.load(std::memory_order_relaxed)) {
         MW_MIT_CTRL mit = is_trap_traj.load(std::memory_order_relaxed)
-                        ? step_trajectory(now_ms)   // pasa now_ms
-                        : build_static_mit();
+        ? step_trajectory(now_ms)   // pasa now_ms
+        : build_static_mit();
         MWMitControl(0, node_id, &mit);
         sent = true;
     } else {

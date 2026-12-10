@@ -6,9 +6,15 @@
    <rect>
     <x>0</x>
     <y>0</y>
-    <width>1100</width>
-    <height>760</height>
+    <width>1150</width>
+    <height>940</height>
    </rect>
+  </property>
+  <property name="minimumSize">
+   <size>
+    <width>1150</width>
+    <height>940</height>
+   </size>
   </property>
   <property name="windowTitle">
    <string>Tarantula Control Panel</string>
@@ -23,12 +29,12 @@
     QPushButton#btnStartAll:hover { background-color: #a6e3a1; color: #1e1e2e; }
     QPushButton#btnStopAll { border-color: #f38ba8; color: #f38ba8; }
     QPushButton#btnStopAll:hover { background-color: #f38ba8; color: #1e1e2e; }
-    QPushButton#btnSendCommandGrid { border-color: #a6e3a1; color: #a6e3a1; }
-    QPushButton#btnResetPose { border-color: #89b4fa; color: #89b4fa; }
     QPushButton#btnDisableIndividual { border-color: #f38ba8; color: #f38ba8; }
     QPushButton#btnDisableIndividual:hover { background-color: #f38ba8; color: #1e1e2e; }
-    QPushButton#btnResetLog { border-color: #f9e2af; color: #f9e2af; }
-    QPushButton#btnResetLog:hover { background-color: #f9e2af; color: #1e1e2e; }
+    QPushButton#btnResetLog { border-color: #fab387; color: #fab387; }
+    QPushButton#btnResetLog:hover { background-color: #fab387; color: #1e1e2e; }
+    QPushButton#btnSendCommandGrid { border-color: #a6e3a1; color: #a6e3a1; }
+    QPushButton#btnResetPose { border-color: #89b4fa; color: #89b4fa; }
     QLineEdit { background-color: #181825; color: #cdd6f4; border: 1px solid #45475a; border-radius: 4px; padding: 5px; }
     QTableWidget { background-color: #181825; color: #cdd6f4; gridline-color: #313244; border: 1px solid #45475a; border-radius: 4px; }
     QHeaderView::section { background-color: #313244; color: #cdd6f4; padding: 4px; font-weight: bold; border: none; }
@@ -61,7 +67,7 @@
         <property name="minimumSize">
          <size>
           <width>400</width>
-          <height>300</height>
+          <height>870</height>
          </size>
         </property>
         <widget class="QWidget" name="layoutWidget">
@@ -338,7 +344,7 @@
            <x>0</x>
            <y>520</y>
            <width>400</width>
-           <height>160</height>
+           <height>340</height>
           </rect>
          </property>
          <property name="verticalScrollBarPolicy">
@@ -395,6 +401,19 @@
            </size>
           </property>
          </spacer>
+        </item>
+        <item>
+         <widget class="QPushButton" name="btnResetLog">
+          <property name="minimumSize">
+           <size>
+            <width>110</width>
+            <height>40</height>
+           </size>
+          </property>
+          <property name="text">
+           <string>Limpiar Log</string>
+          </property>
+         </widget>
         </item>
         <item>
          <widget class="QLabel" name="lblUsbStatus">
@@ -643,9 +662,6 @@
         </item>
         <item>
          <widget class="QPushButton" name="btnDisableIndividual">
-          <property name="toolTip">
-           <string>Apaga (IDLE) el motor indicado en "ID motor"</string>
-          </property>
           <property name="text">
            <string>APAGAR</string>
           </property>
@@ -659,16 +675,6 @@
          </widget>
         </item>
        </layout>
-      </item>
-      <item>
-       <widget class="QPushButton" name="btnResetLog">
-        <property name="toolTip">
-         <string>Vacía el fichero can_log.csv del CanLogger</string>
-        </property>
-        <property name="text">
-         <string>RESET LOG CAN</string>
-        </property>
-       </widget>
       </item>
       <item>
        <spacer name="verticalSpacer_Right">

@@ -3,6 +3,7 @@
 #include <QUrl>
 #include <QDir>
 #include <QFileInfo>
+#include <QTimer>
 #include <iostream>
 #include <memory>
 #include "WaveshareInterface.h"
@@ -52,6 +53,14 @@ int main(int argc, char* argv[])
 
     Tarantula robot(comm);
     robot.start();
+
+    // Se reintenta el último puerto elegido: COM3 al arrancar
+    QTimer usbWatch;
+    QObject::connect(&usbWatch, &QTimer::timeout, [&comm]() {
+        if (!comm.connected())
+            comm.connect(false);   // false: sin mensajes mientras no esté
+    });
+    usbWatch.start(1000);
 
     // --- Interfaz ---------------------------------------------------------
     //   (por defecto)   interfaz web en el navegador -> http://localhost:8080

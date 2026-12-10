@@ -70,6 +70,7 @@ private:
     void runStandUpSequence();
     void runSitDownSequence();
     void sendJointToAllLegsAndWait(int joint, float target_deg, int stiffness);
+    void moveToRestPose();
 
     // Sub-funciones del hilo RX
     void processIncomingFrames(uint32_t& can_id, std::vector<uint8_t>& data);

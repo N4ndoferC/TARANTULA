@@ -437,6 +437,7 @@ void MainWindow::on_btnSitDown_clicked()
 {
     pending_gait_start_ = false;
     pending_gait_retries_ = 0;
+    resetBodySliders();
     robot_->sitDown();
 }
 
@@ -593,6 +594,11 @@ void MainWindow::sendCurrentBodyPose()
 
 void MainWindow::on_btnResetPose_clicked()
 {
+    resetBodySliders();
+    robot_->standUp();
+}
+
+void MainWindow::resetBodySliders(){
     last_valid_body_x_ = 0;
     last_valid_body_y_ = 0;
     last_valid_body_z_ = 0;
@@ -645,10 +651,7 @@ void MainWindow::on_btnResetPose_clicked()
         if (lblLegY_) lblLegY_->setText("0 mm");
         if (lblLegZ_) lblLegZ_->setText("0 mm");
     }
-
-    robot_->standUp();
 }
-
 void MainWindow::updateTrotVelocity()
 {
     float vx = 0.0f;

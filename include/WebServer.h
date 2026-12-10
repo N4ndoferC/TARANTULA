@@ -69,6 +69,7 @@ private:
 
     // Arranque de marcha condicionado a la pose de reposo (igual que MainWindow)
     void resetPose();                 // equivalente a MainWindow::on_btnResetPose_clicked
+    void resetBodyState();            // equivalente a MainWindow::resetBodySliders
     bool isRobotInRestPose() const;   // equivalente a MainWindow::isRobotInRestPose
     void checkPendingGaitStart();     // equivalente al bloque pending_gait_start_ de MainWindow::updateUI
     void broadcastJson(const QJsonObject& obj);

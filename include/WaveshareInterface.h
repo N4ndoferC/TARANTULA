@@ -15,7 +15,7 @@ private:
     SimpleSerial* serial;  //crea su propio puerto serie
     std::string port;
     int baud;
-    bool is_connected;
+    std::atomic<bool> is_connected;
     std::vector<uint8_t> rx_buffer; // Buffer persistente para sincronización
 
     // Cola de envío asíncrona para espaciar tramas a 1 ms en hardware sin bloquear el hilo de control
@@ -35,7 +35,7 @@ public:
     WaveshareInterface(std::string portStr = "COM3", int baudRate = 2000000);
     ~WaveshareInterface();
 
-    bool connect();
+    bool connect(bool verbose = true);
     void close();
     bool reconnectWithPort(const std::string& new_port);
     void send_can_frame(uint32_t can_id, const std::vector<uint8_t>& data_bytes);

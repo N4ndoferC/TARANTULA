@@ -19,21 +19,24 @@ WaveshareInterface::~WaveshareInterface() {
     delete serial;
 }
 
-bool WaveshareInterface::connect() {
-    std::cout << "Abriendo puerto " << port << "...\n";
+bool WaveshareInterface::connect(bool verbose) {
+    
+    if (is_connected) return true;
+
+    if (verbose) std::cout << "Abriendo puerto " << port << "...\n";
     if (serial->connect()) {
+        std::cout << "Puerto " << port << " abierto: Waveshare conectado.\n";
         is_connected = true;
         configure_adapter_500k();
         
         logger.start();
 
-        // Iniciar hilo de transmisión asíncrono
         tx_running = true;
         tx_thread = std::thread(&WaveshareInterface::txLoop, this);
 
         return true;
     }
-    std::cout << "Error critico de conexion.\n";
+    if (verbose) std::cout << "Error critico de conexion.\n";
     return false;
 }
 

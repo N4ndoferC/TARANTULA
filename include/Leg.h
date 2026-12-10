@@ -47,7 +47,7 @@ public:
     
     bool goToPosition(double x, double y, double z, int stiffness_q1 = 3, int stiffness_q2 = 4, int stiffness_q3 = 4, bool knee_up = true, bool direct = false); //para cuando tenga la cinemática inversa
     bool goToBodyPosition(const Eigen::Vector3d& p_body, int stiffness_q1 = 3, int stiffness_q2 = 4, int stiffness_q3 = 4, bool knee_up = true, bool direct = false);
-    void moveJoint(int joint, float pos_deg, int stiffness);
+    void moveJoint(int joint, float pos_deg, int stiffness, bool direct = false);
     void waitUntilSettled(const std::atomic<bool>& sequence_active,
                           float tolerance_deg = 10.0f) const;
 

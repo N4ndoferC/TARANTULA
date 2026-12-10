@@ -179,16 +179,7 @@ void Tarantula::runStandUpSequence()
     }
 
     // Paso 2: Elevar el cuerpo (o simplemente suavizar la vuelta a la postura base)
-    for (Leg* leg : legs_) {
-        leg->moveJoint(1, 0.0f, 3);
-        leg->moveJoint(2, 20.0f, 5);
-        leg->moveJoint(3, -100.0f, 4);
-    }
-
-    // Esperar de forma síncrona hasta que se complete el movimiento
-    for (Leg* leg : legs_) {
-        leg->waitUntilSettled(sequence_active_);
-    }
+    moveToRestPose();
 
     // Confirmamos que el robot está de pie y listo
     if (sequence_active_.load()) {
@@ -198,9 +189,25 @@ void Tarantula::runStandUpSequence()
     sequence_active_.store(false);
 }
 
+void Tarantula::moveToRestPose()
+{
+    for (Leg* leg : legs_) {
+        leg->moveJoint(1, 0.0f, 3);
+        leg->moveJoint(2, 20.0f, 5);
+        leg->moveJoint(3, -100.0f, 4);
+    }
+    for (Leg* leg : legs_) {
+        leg->waitUntilSettled(sequence_active_);
+    }
+}
+
 void Tarantula::runSitDownSequence()
 {
-    feet_captured_ = false; // Indicamos que ya no estamos de pie
+    if (feet_captured_) {
+        feet_captured_ = false;  // bloquea setBodyPose mientras dura la secuencia
+        moveToRestPose();
+    }
+    feet_captured_ = false;
 
     // Paso 1: Bajar el cuerpo hasta el suelo manteniendo los pies en el sitio (Z = 0)
     for (Leg* leg : legs_) {
@@ -214,13 +221,31 @@ void Tarantula::runSitDownSequence()
         leg->waitUntilSettled(sequence_active_);
     }
 
-    // Paso 2: Estirar las patas hasta la posición completamente plana y horizontal
-    for (Leg* leg : legs_) {
-        leg->moveJoint(1, 0.0f, 3);
-        leg->moveJoint(2, 0.0f, 4);
-        leg->moveJoint(3, 0.0f, 4);
+
+    std::array<float, 4> q2_ini, q3_ini;
+    for (int i = 0; i < 4; ++i) {
+        q2_ini[i] = legs_[i]->getJointAngle(2);   // ≈ 63°
+        q3_ini[i] = legs_[i]->getJointAngle(3);   // ≈ -116°
     }
-    
+
+    // Paso 2: estirar q2 y q3 a la vez sin el trapecio de cada motor (direct = true),
+    // para que ninguna se retrase respecto a la otra y el pie no baje del plano.
+    // Perfil en coseno: arranca y frena con velocidad nula.
+    constexpr float T_ESTIRADO = 2.0f;
+    const auto t0 = std::chrono::steady_clock::now();
+    float t = 0.0f;
+    while (t < T_ESTIRADO && sequence_active_.load()) {
+        t = std::min(T_ESTIRADO,
+                     std::chrono::duration<float>(std::chrono::steady_clock::now() - t0).count());
+        const float f = 0.5f + 0.5f * std::cos(static_cast<float>(M_PI) * t / T_ESTIRADO);  // 1 → 0
+
+        for (int i = 0; i < 4; ++i) {
+            legs_[i]->moveJoint(3, q3_ini[i] * f, 4, true);
+            legs_[i]->moveJoint(2, q2_ini[i] * f, 4, true);
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+    }
+
     for (Leg* leg : legs_) {
         leg->waitUntilSettled(sequence_active_);
     }

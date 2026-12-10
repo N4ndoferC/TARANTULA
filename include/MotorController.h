@@ -42,7 +42,12 @@ public:
     std::atomic<float> last_known_vel{ 0.0f };
     std::atomic<float> last_known_torque{ 0.0f };
     std::atomic<float> pos_offset{ 0.0f };
-    std::atomic<float> filtered_pos{ 0.0f };       
+    std::atomic<float> filtered_pos{ 0.0f };
+
+    std::atomic<float> last_abs_pos{ 0.0f };   // posición lógica de la última trama MIT, sin restar pos_offset
+    std::atomic<uint32_t> mit_rx_count{ 0 };      // número de respuestas MIT recibidas
+    std::atomic<bool> zeroing{ false };       // encendido en curso: MIT sin rigidez, solo amortiguación
+    static constexpr float ZEROING_KD = 1.0f;     // amortiguación durante el encendido [Nm/(rad/s)]
 
     MotorController(uint8_t id, bool reversed = false);
     ~MotorController();
