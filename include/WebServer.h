@@ -5,18 +5,23 @@
 //  - WebSocket: ws://localhost:<puerto>/ws  -> órdenes JSON hacia Tarantula y
 //               difusión del estado del robot a 30 Hz.
 //
-// Sólo usa QtCore + QtNetwork (sin el módulo Qt WebSockets). Escucha únicamente
-// en 127.0.0.1, así que no es accesible desde otros equipos de la red.
+// Sólo usa QtCore + QtNetwork (sin el módulo Qt WebSockets). Por defecto escucha
+// únicamente en 127.0.0.1. Con --lan escucha en todas las tarjetas de red y acepta
+// el control desde otros equipos de la misma red
 //
 // Seguridad: sólo la pestaña conectada más recientemente puede mandar órdenes
 // (las demás quedan en solo lectura). Si esa pestaña se cierra o pierde la
 // conexión, se suelta el D-pad y se detiene la marcha.
+// Perro guardián: si la pestaña que manda deja de dar señales más de 1 s mientras
+// se pulsa el D-pad (p. ej. se corta la Wi-Fi), se para la marcha.
 
 #include <QObject>
 #include <QHash>
 #include <QJsonObject>
 #include <QString>
 #include <QByteArray>
+#include <QStringList>
+#include <QElapsedTimer>
 
 class QTcpServer;
 class QTcpSocket;
@@ -27,18 +32,20 @@ class WebServer : public QObject {
     Q_OBJECT
 public:
     // sim = true -> modo simulación (--sim), ver WebServer::simActivateOfflineMotors
-    WebServer(Tarantula* robot, const QString& webRoot, bool sim = false, QObject* parent = nullptr);
+    WebServer(Tarantula* robot, const QString& webRoot, bool sim = false, bool lan = false, QObject* parent = nullptr);
     ~WebServer() override;
 
     // Intenta escuchar en `port` (y en los siguientes si está ocupado). Devuelve el puerto usado o 0.
     quint16 start(quint16 port);
     QString url() const;
+    QStringList lanUrls() const;
 
 private slots:
     void onNewConnection();
     void onReadyRead();
     void onDisconnected();
     void broadcastState();
+    void checkControllerWatchdog();
 
 private:
     struct Client {
@@ -73,6 +80,7 @@ private:
     bool isRobotInRestPose() const;   // equivalente a MainWindow::isRobotInRestPose
     void checkPendingGaitStart();     // equivalente al bloque pending_gait_start_ de MainWindow::updateUI
     void broadcastJson(const QJsonObject& obj);
+    bool isAllowedOrigin(const QByteArray& origin) const;
 
     // Modo simulación (--sim): motores desconectados simulados para probar sin robot
     bool    sim_ = false;
@@ -80,12 +88,16 @@ private:
     void simActivateOfflineMotors(int onlyId = 0);
     void simStepTrajectories();
 
+    bool lan_ = false;
+
     Tarantula*  robot_;
     QString     webRoot_;
     QTcpServer* server_ = nullptr;
     QTimer*     stateTimer_ = nullptr;
     QHash<QTcpSocket*, Client> clients_;
     QTcpSocket* controller_ = nullptr;   // pestaña con permiso de mando
+    QTimer*        watchdogTimer_ = nullptr;
+    QElapsedTimer  controllerSeen_;
 
     // Estado de la interfaz (equivalente a los miembros de MainWindow)
     bool keyUp_ = false, keyDown_ = false, keyLeft_ = false, keyRight_ = false;

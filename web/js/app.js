@@ -40,6 +40,10 @@ function connect() {
     else if (m.type === 'hello') { onHello(m); setControl(m.control); }
     else if (m.type === 'role') setControl(m.control);
     else if (m.type === 'poseReset') onPoseReset(m);
+    else if (m.type === 'watchdog') {
+      releaseAllKeys(false);
+      toast('Conexión inestable: se ha parado la marcha por seguridad.', 'info');
+    }
     else if (m.type === 'result') {
       const cb = pending.get(m.seq); pending.delete(m.seq);
       if (cb) cb(m);
@@ -67,6 +71,10 @@ function setControl(control) {
 $('#pillWs').addEventListener('click', () => {
   if (!hasControl) send({ cmd: 'takeControl' }, r => r.ok && setControl(true));
 });
+
+// Señal de vida para el perro guardián del servidor (WebServer::checkControllerWatchdog):
+// si deja de llegar durante más de 1 s mientras se pulsa el D-pad, el robot se para.
+setInterval(() => { if (hasControl) send({ cmd: 'ping' }); }, 250);
 
 // ======================================================================
 // Visor 3D

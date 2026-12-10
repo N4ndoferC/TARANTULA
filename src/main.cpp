@@ -43,6 +43,7 @@ int main(int argc, char* argv[])
 #endif
 
     QApplication app(argc, argv);
+    std::cout << std::unitbuf;
 
     std::cout << "Iniciando Waveshare USB-CAN adapter...\n";
     WaveshareInterface comm(Config::SERIAL_PORT, Config::SERIAL_BAUDRATE);
@@ -69,6 +70,8 @@ int main(int argc, char* argv[])
     //   --no-browser    no abrir el navegador automáticamente
     //   --sim           modo simulación: los motores desconectados se simulan para
     //                   ver moverse el gemelo "Comandado" sin la araña conectada
+    //   --lan           escuchar también en la red local: cualquiera conectado a la
+    //                   misma red puede abrir http://<IP del PC>:8080 y mandar al robot
     const QStringList args = app.arguments();
     const bool useQt = args.contains("--qt");
 
@@ -89,14 +92,23 @@ int main(int argc, char* argv[])
                          "Usa --qt para la interfaz clásica.\n";
             return 1;
         }
-        web = std::make_unique<WebServer>(&robot, webRoot, args.contains("--sim"));
+        const bool lan = args.contains("--lan");
+        web = std::make_unique<WebServer>(&robot, webRoot, args.contains("--sim"), lan);
         const quint16 used = web->start(port);
         if (!used) {
             std::cerr << "Error: no se pudo abrir el servidor web en el puerto " << port << ".\n";
             return 1;
         }
-        std::cout << "\n  Interfaz web:  " << web->url().toStdString() << "\n"
-                  << "  (cierra esta ventana o pulsa Ctrl+C para salir)\n\n";
+        std::cout << "\n  Interfaz web:  " << web->url().toStdString() << "\n";
+        if (lan) {
+            const QStringList lanUrls = web->lanUrls();
+            if (lanUrls.isEmpty())
+                std::cout << "  (--lan) No se ha encontrado ninguna red activa.\n";
+            for (const QString& u : lanUrls)
+                std::cout << "  Desde la red:  " << u.toStdString() << "\n";
+            std::cout << "  AVISO: cualquiera conectado a esta red puede mandar al robot.\n";
+        }
+        std::cout << "  (cierra esta ventana o pulsa Ctrl+C para salir)\n\n";
         if (!args.contains("--no-browser"))
             QDesktopServices::openUrl(QUrl(web->url()));
     }

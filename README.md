@@ -22,6 +22,7 @@ TARANTULA_UI.exe --qt            # interfaz Qt clásica (MainWindow)
 TARANTULA_UI.exe --port 8090     # interfaz web en otro puerto
 TARANTULA_UI.exe --no-browser    # no abrir el navegador automáticamente
 TARANTULA_UI.exe --sim           # modo simulación (ver abajo)
+TARANTULA_UI.exe --lan           # acceso desde otros equipos de la red local (ver abajo)
 ```
 
 En Qt Creator los argumentos se ponen en *Proyectos → Ejecutar → Argumentos de la línea de comandos*.
@@ -31,7 +32,8 @@ Notas:
 - El ejecutable busca la carpeta `web/` junto a él o en las carpetas superiores (así funciona desde
   `build/...` sin copiar nada). Si se lanza desde otro sitio, el directorio de trabajo debe contener `web/`.
 - Si el puerto está ocupado, prueba automáticamente los 9 siguientes (8081, 8082…); la URL real sale en la consola.
-- El servidor sólo escucha en `127.0.0.1`: no es accesible desde otros equipos de la red.
+- Por defecto el servidor sólo escucha en `127.0.0.1`: no es accesible desde otros equipos de la red.
+  Para permitirlo, usar `--lan` (ver abajo).
 
 ### La interfaz web
 
@@ -50,6 +52,9 @@ Seguridad:
   el control pulsando en la pastilla de estado).
 - Si la pestaña que manda se cierra o pierde la conexión, se suelta el D-pad y **se detiene la marcha**.
   Lo mismo si la ventana del navegador pierde el foco mientras se mantiene una flecha pulsada.
+- **Perro guardián:** la pestaña que manda envía una señal de vida cada 250 ms. Si deja de llegar durante
+  más de 1 s mientras se pulsa el D-pad (por ejemplo, porque se corta el Wi-Fi), se para la marcha y la
+  página avisa. Hay que volver a pulsar para que ande.
 - La marcha sólo arranca desde la pose de reposo erguida: si no lo está, se hace un reset de pose
   (levantarse) y la marcha empieza sola al llegar, igual que en la interfaz Qt.
 
@@ -62,6 +67,25 @@ conectados funcionan con normalidad. En el visor aparece la etiqueta **SIMULACI�
 
 **No usar `--sim` con el robot conectado.**
 
+### Control desde otros equipos (`--lan`)
+
+Con `--lan` el servidor escucha en todas las tarjetas de red y cualquiera conectado a la **misma red**
+puede abrir la interfaz desde el móvil o desde otro ordenador. La consola muestra las direcciones al arrancar:
+
+```
+  Interfaz web:  http://localhost:8080/
+  Desde la red:  http://<IP del PC>:8080/   (Wi-Fi)
+```
+
+- **No hay contraseña:** quien esté en la red puede mandar al robot. Usar sólo en redes de confianza.
+- Hay que entrar por la **IP**, escribiendo `http://` delante. Por seguridad no se acepta el nombre del equipo.
+- En Windows, la red tiene que estar como **Privada** y el cortafuegos debe permitir el programa en redes
+  privadas (Windows lo pregunta la primera vez). Si no aparece el aviso, desde un PowerShell de administrador:
+  `New-NetFirewallRule -DisplayName "Tarantula web (LAN)" -Direction Inbound -Protocol TCP -LocalPort 8080-8089 -Profile Private -Action Allow`
+- Algunas redes (de empresa, de universidad, de invitados) aíslan a los dispositivos entre sí y la página
+  no llega a cargar. En ese caso, usar el punto de acceso del móvil o un router propio.
+- Al abrir la página en otro equipo, éste **toma el control** (ver *Seguridad*).
+
 ## Estructura
 
 ```
@@ -72,7 +96,7 @@ web/vendor/three/                        three.js r170 (copia local, funciona si
 tools/step2glb/                          script para regenerar el modelo 3D desde el STEP
 ```
 
-El protocolo es JSON por WebSocket (`ws://localhost:8080/ws`): la página envía órdenes
+El protocolo es JSON por WebSocket (`ws://<servidor>:8080/ws`): la página envía órdenes
 (`{"cmd": "standUp"}`, `{"cmd": "bodyPose", "x": 0, ...}`…) y el programa difunde el estado del robot a 30 Hz.
 La lista completa de órdenes está en `WebServer::handleCommand`.
 

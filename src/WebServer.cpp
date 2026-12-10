@@ -6,6 +6,7 @@
 #include <QTcpServer>
 #include <QTcpSocket>
 #include <QHostAddress>
+#include <QNetworkInterface>
 #include <QTimer>
 #include <QFile>
 #include <QFileInfo>
@@ -33,6 +34,8 @@ constexpr int   STATE_PERIOD_MS = 33;             // ~30 Hz
 constexpr qint64 MAX_HTTP_HEADER = 16 * 1024;
 constexpr qint64 MAX_WS_PAYLOAD = 1024 * 1024;
 const uint32_t MOTOR_IDS[] = { 11,12,13, 21,22,23, 31,32,33, 41,42,43 };
+constexpr int   WATCHDOG_PERIOD_MS = 100;           // cada cuánto se comprueba
+constexpr qint64 CONTROLLER_TIMEOUT_MS = 1000;      // silencio máximo de la pestaña que manda
 
 QString stripPortPrefix(const std::string& p)
 {
@@ -81,22 +84,32 @@ QByteArray contentType(const QString& path)
     return "application/octet-stream";
 }
 
-// Sólo aceptamos WebSockets abiertos desde páginas servidas en este mismo equipo.
+} // namespace
+
+// Sólo aceptamos WebSockets abiertos desde páginas servidas por este mismo servidor.
 // Evita que una web cualquiera abierta en el navegador pueda mandar órdenes al robot.
-bool isLocalOrigin(const QByteArray& origin)
+//  - Siempre: páginas cargadas desde este equipo (localhost).
+//  - Con --lan: además, páginas cargadas desde este servidor por una IP del equipo
+//    (p. ej. http://192.168.1.20:8080). No se aceptan nombres de dominio: así una web
+//    externa no puede hacerse pasar por el servidor ("DNS rebinding").
+bool WebServer::isAllowedOrigin(const QByteArray& origin) const
 {
     if (origin.isEmpty()) return true;  // clientes que no son navegador
-    const QString host = QUrl(QString::fromLatin1(origin)).host();
-    return host == "localhost" || host == "127.0.0.1" || host == "::1";
+    const QUrl url(QString::fromLatin1(origin));
+    const QString host = url.host();
+    if (host == "localhost" || host == "127.0.0.1" || host == "::1") return true;
+    if (!lan_) return false;
+    if (url.scheme() != "http" || url.port(80) != server_->serverPort()) return false;
+    const QHostAddress addr(host);
+    return !addr.isNull() && QNetworkInterface::allAddresses().contains(addr);
 }
-
-} // namespace
 
 // ============================================================================
 
-WebServer::WebServer(Tarantula* robot, const QString& webRoot, bool sim, QObject* parent)
+WebServer::WebServer(Tarantula* robot, const QString& webRoot, bool sim, bool lan, QObject* parent)
     : QObject(parent)
     , sim_(sim)
+    , lan_(lan)
     , robot_(robot)
     , webRoot_(QDir(webRoot).canonicalPath())
     , currentPort_(stripPortPrefix(Config::SERIAL_PORT))
@@ -107,6 +120,8 @@ WebServer::WebServer(Tarantula* robot, const QString& webRoot, bool sim, QObject
     stateTimer_ = new QTimer(this);
     stateTimer_->setTimerType(Qt::PreciseTimer);
     connect(stateTimer_, &QTimer::timeout, this, &WebServer::broadcastState);
+    watchdogTimer_ = new QTimer(this);
+    connect(watchdogTimer_, &QTimer::timeout, this, &WebServer::checkControllerWatchdog);
 }
 
 WebServer::~WebServer()
@@ -118,8 +133,9 @@ WebServer::~WebServer()
 quint16 WebServer::start(quint16 port)
 {
     for (quint16 p = port; p < port + 10; ++p) {
-        if (server_->listen(QHostAddress::LocalHost, p)) {
+        if (server_->listen(lan_ ? QHostAddress::Any : QHostAddress::LocalHost, p)) {
             stateTimer_->start(STATE_PERIOD_MS);
+            watchdogTimer_->start(WATCHDOG_PERIOD_MS);
             if (sim_) {
                 std::cout << "[Web] MODO SIMULACION (--sim): los motores desconectados se simulan\n";
                 simActivateOfflineMotors();
@@ -137,6 +153,25 @@ quint16 WebServer::start(quint16 port)
 QString WebServer::url() const
 {
     return QString("http://localhost:%1/").arg(server_->serverPort());
+}
+
+QStringList WebServer::lanUrls() const
+{
+    QStringList urls;
+    if (!lan_) return urls;
+    for (const QNetworkInterface& nif : QNetworkInterface::allInterfaces()) {
+        const auto f = nif.flags();
+        if (!(f & QNetworkInterface::IsUp) || !(f & QNetworkInterface::IsRunning)
+            || (f & QNetworkInterface::IsLoopBack))
+            continue;
+        for (const QNetworkAddressEntry& e : nif.addressEntries()) {
+            if (e.ip().protocol() != QAbstractSocket::IPv4Protocol) continue;
+            urls << QString("http://%1:%2/   (%3)")
+                        .arg(e.ip().toString()).arg(server_->serverPort())
+                        .arg(nif.humanReadableName());
+        }
+    }
+    return urls;
 }
 
 // ============================================================================
@@ -206,7 +241,7 @@ void WebServer::handleHttp(QTcpSocket* sock, Client& c)
 
     // ---- Upgrade a WebSocket ----
     if (path == "/ws" && headers.value("upgrade").toLower() == "websocket") {
-        if (!isLocalOrigin(headers.value("origin"))) {
+        if (!isAllowedOrigin(headers.value("origin"))) {
             std::cout << "[Web] Conexión WebSocket rechazada desde origen no local: "
                       << headers.value("origin").toStdString() << "\n";
             sendHttpError(sock, 403, "Forbidden");
@@ -356,6 +391,7 @@ void WebServer::onWsOpen(QTcpSocket* sock)
     // La pestaña más reciente toma el mando; la anterior pasa a solo lectura.
     QTcpSocket* previous = controller_;
     controller_ = sock;
+    controllerSeen_.restart();
     if (previous && previous != sock) {
         keyUp_ = keyDown_ = keyLeft_ = keyRight_ = false;
         updateGaitFromKeys();
@@ -385,8 +421,22 @@ void WebServer::onWsClosed(QTcpSocket* sock)
     std::cout << "[Web] La interfaz de control se ha desconectado. Marcha detenida.\n";
 }
 
+void WebServer::checkControllerWatchdog()
+{
+    const bool moving = keyUp_ || keyDown_ || keyLeft_ || keyRight_ || pendingGaitStart_;
+    if (!controller_ || !moving) return;
+    if (controllerSeen_.isValid() && controllerSeen_.elapsed() < CONTROLLER_TIMEOUT_MS) return;
+
+    keyUp_ = keyDown_ = keyLeft_ = keyRight_ = false;
+    updateGaitFromKeys();                                   // vx = vy = 0 -> stopGait()
+    sendJson(controller_, QJsonObject{ {"type", "watchdog"} });
+    std::cout << "[Web] Sin noticias de la interfaz de control en "
+              << CONTROLLER_TIMEOUT_MS << " ms. Marcha detenida.\n";
+}
+
 void WebServer::onWsMessage(QTcpSocket* sock, const QByteArray& text)
 {
+    if (sock == controller_) controllerSeen_.restart();
     QJsonParseError err;
     const QJsonDocument doc = QJsonDocument::fromJson(text, &err);
     if (err.error != QJsonParseError::NoError || !doc.isObject()) return;
@@ -400,6 +450,7 @@ void WebServer::onWsMessage(QTcpSocket* sock, const QByteArray& text)
     } else if (cmd == "takeControl") {
         QTcpSocket* previous = controller_;
         controller_ = sock;
+        controllerSeen_.restart();
         if (previous && previous != sock) {
             keyUp_ = keyDown_ = keyLeft_ = keyRight_ = false;
             updateGaitFromKeys();
