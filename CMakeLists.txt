@@ -33,6 +33,7 @@ add_executable(TARANTULA_UI
     src/GaitController.cpp
     include/GaitController.h
     include/Config.h
+    include/Espera.h
     src/CanLogger.cpp
     include/CanLogger.h
     src/WebServer.cpp

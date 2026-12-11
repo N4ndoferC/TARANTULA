@@ -39,6 +39,18 @@ const double SEND_FREQUENCY = 0.02; // 20 ms (50 Hz). La cola asíncrona despach
 int main(int argc, char* argv[])
 {
 #ifdef _WIN32
+    // Windows 11 deja de aplicar timeBeginPeriod a un proceso cuya ventana está
+    // minimizada o no se ve: el tick de control pasaba de 20,7 a 31,6 ms (medido el
+    // 2026-12-10). Con IGNORE_TIMER_RESOLUTION en ControlMask y 0 en StateMask se
+    // le pide que no aplique esa limitación a este proceso.
+    PROCESS_POWER_THROTTLING_STATE throttling = {};
+    throttling.Version     = PROCESS_POWER_THROTTLING_CURRENT_VERSION;
+    throttling.ControlMask = PROCESS_POWER_THROTTLING_IGNORE_TIMER_RESOLUTION;
+    throttling.StateMask   = 0;
+    if (!SetProcessInformation(GetCurrentProcess(), ProcessPowerThrottling,
+                               &throttling, sizeof(throttling)))
+        std::cerr << "Aviso: SetProcessInformation ha fallado (error " << GetLastError() << ")\n";
+
     timeBeginPeriod(1); // Ajustar la resolución del temporizador de Windows a 1 ms
 #endif
 

@@ -5,6 +5,7 @@
 #include <chrono>
 #include <algorithm>
 #include <iostream>
+#include "Espera.h"
 
 WaveshareInterface* g_comm = nullptr;
 MotorController* g_controllers[128] = { nullptr };
@@ -90,7 +91,7 @@ bool MotorController::check_timeout(int64_t now_ms, int64_t timeout_ms) {
         motor_online.store(false, std::memory_order_relaxed);
         active.store(false, std::memory_order_relaxed);
         std::cerr << "\n=======================================================\n"
-                  << "[ERROR CRITICO WATCHDOG] ¡TIMEOUT EN MOTOR " << (int)node_id << "!\n"
+                  << "[ERROR CRITICO WATCHDOG] TIMEOUT EN MOTOR " << (int)node_id << "\n"
                   << "Sin respuesta CAN desde hace " << (now_ms - (int64_t)last_msg) << " ms "
                   << "(Limite Watchdog: " << timeout_ms << " ms).\n"
                   << "Marcando motor como OFFLINE y desactivando control activo.\n"
@@ -174,11 +175,11 @@ void MotorController::enableSafely(int stiffness)
     for (int attempt = 1; attempt <= max_retries; ++attempt) {
         
         MWClearErrors(0, node_id); //Limpiar errores previos
-        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        sleepMs(10);
 
         MWSetAxisState(0, node_id, MW_AXIS_STATE_CLOSED_LOOP_CONTROL); //Enviar orden de encendido
         
-        std::this_thread::sleep_for(std::chrono::milliseconds(200)); //Esperar a que el motor responda con su Heartbeat
+        sleepMs(200); //Esperar a que el motor responda con su Heartbeat
 
         //Comprobar estado
         if (!motor_online.load(std::memory_order_relaxed)) {
@@ -214,7 +215,7 @@ void MotorController::enableSafely(int stiffness)
     const uint32_t n0 = mit_rx_count.load();
     bool fresh = false;
     for (int i = 0; i < 30; ++i) {
-        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        sleepMs(10);
         if (mit_rx_count.load() >= n0 + 2) { fresh = true; break; }
     }
     if (!fresh) {
@@ -254,7 +255,7 @@ void MotorController::disableSafely()
     bool success = false;
     for (int attempt = 1; attempt <= max_retries; ++attempt) {
         MWSetAxisState(0, node_id, MW_AXIS_STATE_IDLE);
-        std::this_thread::sleep_for(std::chrono::milliseconds(50));
+        sleepMs(50);
 
         if (motorData.heartBeat.currentState == 1) { // MW_AXIS_STATE_IDLE
             success = true;

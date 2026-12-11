@@ -9,6 +9,7 @@
 #ifdef _WIN32
 #include <windows.h>
 #endif
+#include "Espera.h"
 
 static const std::vector<uint32_t> MOTOR_IDS = {
     11, 12, 13,   // Pata 1
@@ -243,7 +244,7 @@ void Tarantula::runSitDownSequence()
             legs_[i]->moveJoint(3, q3_ini[i] * f, 4, true);
             legs_[i]->moveJoint(2, q2_ini[i] * f, 4, true);
         }
-        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+        sleepMs(20);
     }
 
     for (Leg* leg : legs_) {
@@ -355,7 +356,7 @@ void Tarantula::controlLoop()
             tickAllLegs(cycle_count);
             last_tick = std::chrono::steady_clock::now();
         }
-        std::this_thread::sleep_for(std::chrono::milliseconds(3)); // Duerme 1 ms (gracias a la resolución forzada a 1 ms por timeBeginPeriod), evitando el 100% de uso de CPU
+        sleepMs(1); // Sleep() de Win32 respeta timeBeginPeriod(1): dura ~1–1,5 ms. Evita el 100 % de CPU.
     }
 }
 

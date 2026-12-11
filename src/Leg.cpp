@@ -5,6 +5,7 @@
 #include <chrono>
 #include <algorithm>
 #include <iostream>
+#include "Espera.h"
 
 
 Leg::Leg(int leg_id, double theta, Tarantula* parent)
@@ -104,11 +105,11 @@ void Leg::waitUntilSettled(const std::atomic<bool>& sequence_active,
             }
         }
         if (!all_settled)
-            std::this_thread::sleep_for(std::chrono::milliseconds(50));
+            sleepMs(50);
     }
 
     if (sequence_active.load())
-        std::this_thread::sleep_for(std::chrono::milliseconds(200));
+        sleepMs(200);
 }
 
 
